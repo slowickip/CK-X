@@ -79,7 +79,7 @@ spec:
         - key: kubernetes.io/hostname
           operator: In
           values:
-          - k3d-cluster-agent-0
+          - node01
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -163,7 +163,7 @@ spec:
 ### Solution
 ```bash
 # Label the node
-kubectl label node k3d-cluster-agent-1 disk=ssd
+kubectl label node node02 disk=ssd
 ```
 
 ```yaml
@@ -234,7 +234,7 @@ spec:
 
 ### Solution
 ```bash
-kubectl taint node k3d-cluster-agent-1 special-workload=true:NoSchedule
+kubectl taint node node02 special-workload=true:NoSchedule
 ```
 
 ```yaml

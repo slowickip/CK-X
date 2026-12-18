@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+# CK-X control script: real kubeadm cluster on Multipass VMs + the CK-X web stack in Docker.
+#
+#   ./ckx cluster up        create VMs, kubeadm init/join, add-ons, take the clean snapshot
+#   ./ckx start             start VMs, host agent and the CK-X containers  -> http://localhost:30080
+#   ./ckx stop              stop containers, host agent and VMs
+#   ./ckx reset             roll every node back to the clean snapshot (~1 min)
+#   ./ckx snapshot          re-take the clean snapshot from the current cluster state
+#   ./ckx status            show VMs, snapshots, nodes, containers
+#   ./ckx ssh <node>        ssh into a node as candidate (same key the jumphost uses)
+#   ./ckx kubectl ...       run kubectl on the control plane
+#   ./ckx agent             run the host agent in the foreground
+#   ./ckx cluster destroy   delete the VMs and generated state
+#
+# Works with the bash 3.2 that ships with macOS.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CLUSTER_DIR="$ROOT/cluster"
+STATE="$CLUSTER_DIR/state"
+# shellcheck source=cluster/cluster.env
+source "$CLUSTER_DIR/cluster.env"
+
+c_info=$'\033[36m'; c_ok=$'\033[32m'; c_warn=$'\033[33m'; c_err=$'\033[31m'; c_off=$'\033[0m'
+info() { echo "${c_info}==>${c_off} $*"; }
+ok()   { echo "${c_ok}✔${c_off} $*"; }
+warn() { echo "${c_warn}!${c_off} $*" >&2; }
+die()  { echo "${c_err}✘ $*${c_off}" >&2; exit 1; }
+
+workers() {
+  local i
+  for ((i = 1; i <= CKX_WORKERS; i++)); do echo "${CKX_WORKER_PREFIX}${i}"; done
+}
+# Worker list of an existing cluster comes from state, so `reset` works regardless of env overrides
+saved_workers() {
+  if [ -f "$STATE/workers" ]; then cat "$STATE/workers"; else workers; fi
+}
+all_nodes() { echo "$CKX_CP_NAME"; saved_workers; }
+
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is not installed. $2"; }
+# multipass exec wrapper: output always goes through a pipe (multipass 1.17 `exec` spins forever when its
+# stdout is /dev/null) and every call gets a timeout (MP_TIMEOUT seconds, default 60).
+mp_exec() {
+  perl -e 'alarm shift; exec @ARGV' "${MP_TIMEOUT:-60}" multipass exec "$@" | cat
+}
+vm_exists() { multipass info "$1" >/dev/null 2>&1; }
+vm_state() { multipass info "$1" --format csv 2>/dev/null | awk -F, 'NR==2{print $2}'; }
+vm_ip() {
+  mp_exec "$1" -- ip -4 route get 1.1.1.1 2>/dev/null \
+    | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}'
+}
+cp_kubectl() { mp_exec "$CKX_CP_NAME" -- sudo kubectl --kubeconfig /etc/kubernetes/admin.conf "$@"; }
+
+ensure_state() {
+  mkdir -p "$STATE/ssh" "$STATE/logs"
+  if [ ! -f "$STATE/ssh/id_ed25519" ]; then
+    info "Generating SSH key for jumphost -> node access"
+    ssh-keygen -q -t ed25519 -N "" -C "ckx-candidate" -f "$STATE/ssh/id_ed25519"
+  fi
+  chmod 600 "$STATE/ssh/id_ed25519"
+  [ -f "$STATE/agent-token" ] || openssl rand -hex 24 >"$STATE/agent-token"
+}
+
+# Record node IPs in state/hosts (mounted into the jumphost) and in every node's /etc/hosts
+refresh_hosts() {
+  local tmp n ip
+  tmp="$(mktemp)"
+  for n in $(all_nodes); do
+    ip="$(vm_ip "$n")"
+    [ -n "$ip" ] || die "Could not determine IP of $n"
+    echo "$ip $n" >>"$tmp"
+  done
+  if [ -f "$STATE/hosts" ] && ! diff -q "$tmp" "$STATE/hosts" >/dev/null; then
+    warn "Node IPs changed:"; diff "$STATE/hosts" "$tmp" >&2 || true
+  fi
+  mv "$tmp" "$STATE/hosts"
+  for n in $(all_nodes); do
+    mp_exec "$n" -- sudo bash -c "sed -i '/# ckx-begin/,/# ckx-end/d' /etc/hosts && { echo '# ckx-begin'; cat; echo '# ckx-end'; } >> /etc/hosts" <"$STATE/hosts"
+  done
+}
+
+wait_cluster_ready() {
+  info "Waiting for the API server"
+  local i
+  for ((i = 0; i < 90; i++)); do
+    cp_kubectl get --raw=/readyz >/dev/null 2>&1 && break
+    sleep 5
+  done
+  cp_kubectl get --raw=/readyz >/dev/null 2>&1 || die "API server did not become ready"
+  info "Waiting for nodes and system pods"
+  for ((i = 0; i < 60; i++)); do
+    if cp_kubectl wait --for=condition=Ready nodes --all --timeout=10s >/dev/null 2>&1 \
+      && cp_kubectl -n kube-system wait --for=condition=Ready pods --all --timeout=10s >/dev/null 2>&1; then
+      ok "Cluster is ready"
+      cp_kubectl get nodes -o wide
+      return 0
+    fi
+    sleep 5
+  done
+  cp_kubectl get nodes,pods -A || true
+  die "Cluster did not become ready in time"
+}
+
+fetch_kubeconfig() {
+  mp_exec "$CKX_CP_NAME" -- sudo cat /etc/kubernetes/admin.conf >"$STATE/kubeconfig"
+  chmod 600 "$STATE/kubeconfig"
+}
+
+# ---------------------------------------------------------------------------- cluster up
+cluster_up() {
+  need multipass "Install it with: brew install --cask multipass"
+  ensure_state
+  workers >"$STATE/workers"
+
+  local pub n pids="" failed=0
+  pub="$(cat "$STATE/ssh/id_ed25519.pub")"
+  sed "s|__SSH_PUBKEY__|$pub|" "$CLUSTER_DIR/cloud-init.tmpl.yaml" >"$STATE/cloud-init.yaml"
+
+  info "Launching VMs: $(all_nodes | tr '\n' ' ')(Ubuntu $CKX_UBUNTU, Kubernetes v$CKX_K8S_VERSION)"
+  for n in $(all_nodes); do
+    if vm_exists "$n"; then
+      ok "$n already exists"
+      [ "$(vm_state "$n")" = "Running" ] || multipass start "$n"
+      continue
+    fi
+    local cpus mem
+    if [ "$n" = "$CKX_CP_NAME" ]; then cpus=$CKX_CP_CPUS; mem=$CKX_CP_MEM; else cpus=$CKX_WORKER_CPUS; mem=$CKX_WORKER_MEM; fi
+    # Sequential on purpose: concurrent launches on the macOS vmnet/QEMU backend can hang a VM before DHCP
+    info "Launching $n"
+    multipass launch "$CKX_UBUNTU" --name "$n" --cpus "$cpus" --memory "$mem" --disk "$CKX_DISK" \
+      --cloud-init "$STATE/cloud-init.yaml" --timeout 900 >"$STATE/logs/$n-launch.log" 2>&1 \
+      || die "Launch of $n failed, see cluster/state/logs/$n-launch.log (if it hangs in Starting: multipass delete --purge $n and retry)"
+    ok "$n launched"
+  done
+
+  refresh_hosts
+
+  info "Preparing nodes (containerd, kubeadm, kubelet, kubectl) in parallel"
+  pids=""
+  for n in $(all_nodes); do
+    if mp_exec "$n" -- test -f /etc/ckx-prepped; then ok "$n already prepared"; continue; fi
+    multipass transfer "$CLUSTER_DIR/node-prep.sh" "$n:/tmp/node-prep.sh"
+    MP_TIMEOUT=1800 mp_exec "$n" -- sudo bash /tmp/node-prep.sh "$CKX_K8S_VERSION" "$CKX_PREPULL" >"$STATE/logs/$n-prep.log" 2>&1 &
+    pids="$pids $!:$n"
+  done
+  for p in $pids; do
+    if wait "${p%%:*}"; then ok "${p#*:} prepared"; else warn "prep of ${p#*:} failed, see cluster/state/logs/${p#*:}-prep.log"; failed=1; fi
+  done
+  [ "$failed" = 0 ] || die "Node preparation failed"
+
+  info "Initialising control plane $CKX_CP_NAME"
+  local cp_ip
+  cp_ip="$(awk -v n="$CKX_CP_NAME" '$2 == n {print $1}' "$STATE/hosts")"
+  multipass transfer "$CLUSTER_DIR/cp-init.sh" "$CKX_CP_NAME:/tmp/cp-init.sh"
+  MP_TIMEOUT=1800 mp_exec "$CKX_CP_NAME" -- sudo bash /tmp/cp-init.sh "$CKX_CP_NAME" "$cp_ip" "$CKX_POD_CIDR" "$CKX_SVC_CIDR" \
+    "$CKX_CALICO_VERSION" "$CKX_LOCAL_PATH_VERSION" "$CKX_METRICS_SERVER" 2>&1 | tee "$STATE/logs/cp-init.log" \
+    || die "Control plane init failed, see cluster/state/logs/cp-init.log"
+
+  local join
+  join="$(mp_exec "$CKX_CP_NAME" -- sudo kubeadm token create --print-join-command)"
+  for n in $(saved_workers); do
+    if mp_exec "$n" -- test -f /etc/kubernetes/kubelet.conf; then ok "$n already joined"; continue; fi
+    info "Joining $n"
+    # shellcheck disable=SC2086
+    MP_TIMEOUT=600 mp_exec "$n" -- sudo $join >"$STATE/logs/$n-join.log" 2>&1 || die "Join of $n failed, see cluster/state/logs/$n-join.log"
+  done
+
+  wait_cluster_ready
+  fetch_kubeconfig
+  take_snapshot
+  ok "Cluster is up. Next: ./ckx start"
+}
+
+# ---------------------------------------------------------------------------- snapshots
+take_snapshot() {
+  local n
+  info "Stopping VMs to take snapshot '$CKX_SNAPSHOT'"
+  # shellcheck disable=SC2046
+  multipass stop $(all_nodes)
+  for n in $(all_nodes); do
+    if multipass info "$n.$CKX_SNAPSHOT" >/dev/null 2>&1; then
+      multipass delete --purge "$n.$CKX_SNAPSHOT"
+    fi
+    multipass snapshot --name "$CKX_SNAPSHOT" --comment "CK-X clean cluster" "$n" >/dev/null
+    ok "snapshot $n.$CKX_SNAPSHOT"
+  done
+  # shellcheck disable=SC2046
+  multipass start $(all_nodes)
+  refresh_hosts
+  wait_cluster_ready
+}
+
+reset_cluster() {
+  need multipass "Install it with: brew install --cask multipass"
+  local n start
+  start=$(date +%s)
+  for n in $(all_nodes); do
+    multipass info "$n.$CKX_SNAPSHOT" >/dev/null 2>&1 || die "No snapshot $n.$CKX_SNAPSHOT. Run ./ckx cluster up first."
+  done
+  info "Restoring snapshot '$CKX_SNAPSHOT' on $(all_nodes | tr '\n' ' ')"
+  # shellcheck disable=SC2046
+  multipass stop --force $(all_nodes) 2>/dev/null || multipass stop $(all_nodes)
+  for n in $(all_nodes); do
+    multipass restore --destructive "$n.$CKX_SNAPSHOT"
+  done
+  # shellcheck disable=SC2046
+  multipass start $(all_nodes)
+  refresh_hosts
+  wait_cluster_ready
+  fetch_kubeconfig
+  ok "Reset done in $(( $(date +%s) - start ))s"
+}
+
+# ---------------------------------------------------------------------------- host agent
+agent_pid() { [ -f "$STATE/agent.pid" ] && cat "$STATE/agent.pid" || true; }
+agent_running() { local p; p="$(agent_pid)"; [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }
+agent_start() {
+  ensure_state
+  if agent_running; then ok "host agent already running (pid $(agent_pid))"; return; fi
+  CKX_AGENT_PORT=$CKX_AGENT_PORT nohup python3 "$CLUSTER_DIR/host-agent.py" >>"$STATE/logs/agent.log" 2>&1 &
+  echo $! >"$STATE/agent.pid"
+  ok "host agent started on 127.0.0.1:$CKX_AGENT_PORT (log: cluster/state/logs/agent.log)"
+}
+agent_stop() {
+  if agent_running; then kill "$(agent_pid)" && ok "host agent stopped"; fi
+  rm -f "$STATE/agent.pid"
+}
+
+# ---------------------------------------------------------------------------- app
+compose() { (cd "$ROOT" && docker compose "$@"); }
+
+start_all() {
+  need multipass "Install it with: brew install --cask multipass"
+  need docker "Install Docker Desktop or OrbStack"
+  [ -f "$STATE/kubeconfig" ] || die "No cluster yet. Run ./ckx cluster up first."
+  docker info >/dev/null 2>&1 || die "Docker is not running"
+  local n
+  for n in $(all_nodes); do
+    [ "$(vm_state "$n")" = "Running" ] || multipass start "$n"
+  done
+  refresh_hosts
+  wait_cluster_ready
+  fetch_kubeconfig
+  agent_start
+  info "Starting CK-X containers"
+  compose up -d --build
+  ok "CK-X is starting: http://localhost:30080"
+}
+
+stop_all() {
+  compose down || true
+  agent_stop
+  # shellcheck disable=SC2046
+  multipass stop $(all_nodes) || true
+}
+
+status() {
+  echo "--- VMs"; multipass list 2>/dev/null || echo "multipass not installed"
+  echo "--- snapshots"; multipass list --snapshots 2>/dev/null || true
+  echo "--- nodes"; cp_kubectl get nodes -o wide 2>/dev/null || echo "control plane not reachable"
+  echo "--- host agent"; if agent_running; then echo "running (pid $(agent_pid))"; else echo "stopped"; fi
+  echo "--- containers"; compose ps 2>/dev/null || true
+}
+
+ssh_node() {
+  local n="${1:-$CKX_CP_NAME}" ip
+  ip="$(awk -v n="$n" '$2 == n {print $1}' "$STATE/hosts")"
+  [ -n "$ip" ] || die "Unknown node $n"
+  shift || true
+  exec ssh -i "$STATE/ssh/id_ed25519" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "candidate@$ip" "$@"
+}
+
+destroy() {
+  read -r -p "Delete VMs $(all_nodes | tr '\n' ' ')and all their snapshots? [y/N] " a
+  [ "$a" = "y" ] || exit 0
+  agent_stop
+  # shellcheck disable=SC2046
+  multipass delete --purge $(all_nodes) 2>/dev/null || true
+  rm -rf "$STATE/hosts" "$STATE/kubeconfig" "$STATE/workers" "$STATE/cloud-init.yaml"
+  ok "Cluster deleted (SSH key and agent token kept in cluster/state)"
+}
+
+case "${1:-}" in
+  cluster)
+    case "${2:-}" in
+      up) cluster_up ;;
+      destroy) destroy ;;
+      *) die "usage: ./ckx cluster up|destroy" ;;
+    esac ;;
+  start) start_all ;;
+  stop) stop_all ;;
+  reset) reset_cluster ;;
+  snapshot) take_snapshot ;;
+  status) status ;;
+  ssh) shift; ssh_node "$@" ;;
+  kubectl) shift; cp_kubectl "$@" ;;
+  agent) ensure_state; exec env CKX_AGENT_PORT="$CKX_AGENT_PORT" python3 "$CLUSTER_DIR/host-agent.py" ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

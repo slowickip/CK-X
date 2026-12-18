@@ -1,0 +1,24 @@
+#cloud-config
+# Rendered by ./ckx for every node. __SSH_PUBKEY__ is replaced with cluster/state/ssh/id_ed25519.pub
+users:
+  - default
+  - name: candidate
+    gecos: CK-X candidate
+    groups: [sudo, adm]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - __SSH_PUBKEY__
+package_update: true
+packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gpg
+  - jq
+  - vim
+  - bash-completion
+  - containerd
+  - apparmor-utils
+  - tree

@@ -34,12 +34,12 @@
       "id": "2",
       "namespace": "default",
       "machineHostname": "ckad9999",
-      "question": "Create a static pod named `static-web` on `ckad9999` using the `nginx:1.19` image.\nThe pod should expose port `80`.\n\nPlace the static pod manifest file at `/etc/kubernetes/manifests/static-web.yaml`.",
+      "question": "Create a static pod named `static-web` on node `node01` using the `nginx:1.19` image.\nThe pod should expose port `80`.\n\nPlace the static pod manifest file at `/etc/kubernetes/manifests/static-web.yaml` on `node01` (use `ssh node01`).",
       "concepts": ["static pods", "node configuration"],
       "verification": [
         {
           "id": "1",
-          "description": "Static pod manifest exists",
+          "description": "Static pod manifest exists on node01 and the mirror pod is running",
           "verificationScriptFile": "q2_s1_validate_static_pod.sh",
           "expectedOutput": "0",
           "weightage": 2

@@ -17,12 +17,14 @@ kubectl run nginx-pod --image=nginx:1.19 -n app-team1 --labels=run=nginx-pod
 
 ## Question 2: Static Pod Creation
 
-Create a static pod named `static-web` on ckad9999 with the following specifications:
+Create a static pod named `static-web` on node01 with the following specifications:
 - Image: nginx:1.19
 - Port: 80
 
-```yaml
-# Create static pod manifest
+```bash
+ssh node01
+sudo -i
+# Create static pod manifest (kubelet watches staticPodPath from /var/lib/kubelet/config.yaml)
 cat << EOF > /etc/kubernetes/manifests/static-web.yaml
 apiVersion: v1
 kind: Pod
@@ -35,6 +37,8 @@ spec:
     ports:
     - containerPort: 80
 EOF
+exit; exit
+kubectl get pod static-web-node01   # mirror pod
 ```
 
 ## Question 3: Storage Setup

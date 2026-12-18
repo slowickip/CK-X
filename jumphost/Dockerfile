@@ -18,21 +18,20 @@ RUN apt-get update && apt-get install -y \
     bash-completion\
     nano \
     docker.io\
-    jq
+    jq \
+    openssh-client \
+    netcat-openbsd \
+    iputils-ping \
+    dnsutils
 
 # Accept build-time architecture argument
 ARG TARGETARCH
 
-#install kubectl for x86_64 and ARM64 architectures
-RUN if [ "$TARGETARCH" = "amd64" ]; then \
-    curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" \
-    && chmod +x kubectl \
-    && mv kubectl /usr/local/bin/kubectl; \
-    elif [ "$TARGETARCH" = "arm64" ]; then \
-    curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/arm64/kubectl" \
-    && chmod +x kubectl \
-    && mv kubectl /usr/local/bin/kubectl; \
-    fi
+# kubectl matching the Multipass cluster's minor version (see cluster/cluster.env)
+ARG KUBECTL_MINOR=1.37
+RUN KVER="$(curl -fsSL https://dl.k8s.io/release/stable-${KUBECTL_MINOR}.txt)" \
+    && curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/${TARGETARCH}/kubectl" \
+    && chmod +x /usr/local/bin/kubectl
 
 # Install Helm
 RUN curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 \
@@ -66,9 +65,7 @@ RUN useradd -m candidate
 RUN echo "candidate::0:0:candidate:/home/candidate:/bin/bash" > /etc/passwd
 RUN echo "candidate:x:1000:1000:candidate:/home/candidate:/bin/bash" >> /etc/passwd
 
-# Set up Minikube cluster on startup
-RUN mkdir -p /home/candidate/.kube /home/candidate/.minikube
-RUN chown -R candidate: /home/candidate/.kube /home/candidate/.minikube
+RUN mkdir -p /home/candidate/.kube /home/candidate/.ssh
 
 # Copy exam environment scripts
 COPY scripts/prepare-exam-env.sh /usr/local/bin/prepare-exam-env
@@ -77,6 +74,8 @@ COPY scripts/cleanup-exam-env.sh /usr/local/bin/cleanup-exam-env
 # Make scripts executable
 RUN chmod +x /usr/local/bin/prepare-exam-env
 RUN chmod +x /usr/local/bin/cleanup-exam-env
+COPY scripts/ckx-sync.sh /usr/local/bin/ckx-sync
+RUN chmod +x /usr/local/bin/ckx-sync
 
 RUN mkdir -p /tmp/exam-env
 
@@ -100,5 +99,5 @@ RUN useradd -r -s /usr/sbin/nologin sshd
 
 ENV CLUSTER_NAME=cluster
 
-# Start SSH and Minikube on container start
-CMD ["/bin/bash", "-c", "service ssh start && dockerd & tail -f /dev/null"]
+# Start SSH + dockerd, and sync the Multipass cluster details mounted at /opt/ckx
+CMD ["/bin/bash", "-c", "(ckx-sync || true); service ssh start && dockerd & tail -f /dev/null"]

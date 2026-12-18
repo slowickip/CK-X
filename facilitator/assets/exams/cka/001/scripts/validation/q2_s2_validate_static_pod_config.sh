@@ -1,43 +1,27 @@
 #!/bin/bash
-# Validate static pod manifest configuration
-
+# Validate static pod configuration (image and port) on node01
+NODE="node01"
 POD_NAME="static-web"
 EXPECTED_IMAGE="nginx:1.19"
+MANIFEST_PATH="/etc/kubernetes/manifests/static-web.yaml"
+MANIFEST=$(ssh "$NODE" "sudo cat $MANIFEST_PATH" 2>/dev/null)
 
-# Check if static pod manifest exists
-if [ ! -f "/etc/kubernetes/manifests/static-web.yaml" ]; then
-    echo "❌ Static pod manifest not found at /etc/kubernetes/manifests/static-web.yaml"
+if [ -z "$MANIFEST" ]; then
+    echo "❌ Static pod manifest not found at $MANIFEST_PATH on $NODE"
     exit 1
 fi
-
-# Check if manifest has correct content structure
-if ! grep -q "apiVersion: v1" /etc/kubernetes/manifests/static-web.yaml; then
-    echo "❌ Static pod manifest missing apiVersion"
+if ! grep -qE "image: *[\"']?${EXPECTED_IMAGE}" <<<"$MANIFEST"; then
+    echo "❌ Static pod does not use image ${EXPECTED_IMAGE}"
     exit 1
 fi
-
-if ! grep -q "kind: Pod" /etc/kubernetes/manifests/static-web.yaml; then
-    echo "❌ Static pod manifest missing required content: not a Pod resource"
+if ! grep -q "containerPort: 80" <<<"$MANIFEST"; then
+    echo "❌ Static pod does not expose containerPort 80"
     exit 1
 fi
-
-# Check if manifest has correct name
-if ! grep -q "name: ${POD_NAME}" /etc/kubernetes/manifests/static-web.yaml; then
-    echo "❌ Static pod manifest has incorrect name"
+IMAGE=$(kubectl get pod "${POD_NAME}-${NODE}" -n default -o jsonpath='{.spec.containers[0].image}' 2>/dev/null)
+if [ "$IMAGE" != "$EXPECTED_IMAGE" ]; then
+    echo "❌ Running static pod image is '${IMAGE:-none}', expected ${EXPECTED_IMAGE}"
     exit 1
 fi
-
-# Check if manifest has correct image
-if ! grep -q "image: ${EXPECTED_IMAGE}" /etc/kubernetes/manifests/static-web.yaml; then
-    echo "❌ Static pod manifest has incorrect image. Expected: ${EXPECTED_IMAGE}"
-    exit 1
-fi
-
-# Check if port 80 is defined
-if ! grep -q "containerPort: 80" /etc/kubernetes/manifests/static-web.yaml; then
-    echo "❌ Static pod manifest missing containerPort: 80"
-    exit 1
-fi
-
-echo "✅ Static pod manifest has correct configuration"
-exit 0 
+echo "✅ Static pod manifest has the correct configuration"
+exit 0
