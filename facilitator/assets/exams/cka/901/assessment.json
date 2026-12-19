@@ -1,0 +1,361 @@
+{
+  "questions": [
+    {
+      "id": "1",
+      "namespace": "default",
+      "machineHostname": "ckad9999",
+      "question": "A kubeconfig file exists at `/tmp/exam/q1/multi.kubeconfig`. Do not use or modify your default kubeconfig for this task.\n\n1. Write the names of **all** contexts in that file to `/tmp/exam/q1/contexts.txt`, one name per line, nothing else.\n2. Find the user that context `prod-west` uses. Write that user's **decoded** client certificate (PEM) to `/tmp/exam/q1/prod-west.crt`.\n3. Set the current context **in that file** to `audit`.",
+      "concepts": [
+        "kubeconfig",
+        "contexts"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "contexts.txt lists exactly the 4 contexts",
+          "verificationScriptFile": "q1_s1_contexts_file.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "prod-west.crt is the decoded cert of the user behind prod-west",
+          "verificationScriptFile": "q1_s2_cert.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "current-context of multi.kubeconfig is audit, default kubeconfig untouched",
+          "verificationScriptFile": "q1_s3_current_context.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "namespace": "kz-prod",
+      "machineHostname": "ckad9999",
+      "question": "A Kustomize base is in `/tmp/exam/q2/base` and a prod overlay in `/tmp/exam/q2/overlays/prod`. Change **only the overlay** (leave the base files untouched) so that it:\n\n- runs Deployment `api` with `3` replicas\n- uses image `nginx:1.27-alpine`\n- adds label `env: prod` to every resource **and** to the Pod template\n- sets `MODE=production` in the generated ConfigMap `api-config` while keeping `LOG_LEVEL=info` from the base\n\nApply the overlay to the cluster (it targets namespace `kz-prod`) and make sure all 3 Pods are Ready.\n\nThe old ConfigMap `api-config-old` in `kz-prod` is no longer used. Remove it.",
+      "concepts": [
+        "kustomize",
+        "configmap-generator"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Overlay builds with replicas, image, label and ConfigMap values; base unchanged",
+          "verificationScriptFile": "q2_s1_overlay_build.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Deployment api in kz-prod: 3/3 ready, correct image and env=prod labels",
+          "verificationScriptFile": "q2_s2_deployment.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "3",
+          "description": "Deployment uses generated api-config-<hash> with MODE=production and LOG_LEVEL=info",
+          "verificationScriptFile": "q2_s3_configmap.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "4",
+          "description": "api-config-old deleted",
+          "verificationScriptFile": "q2_s4_cleanup.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "namespace": "shop",
+      "machineHostname": "ckad9999",
+      "question": "Gateway `main-gw` in namespace `gw-infra` already exists (GatewayClass `exam-gc`). Do **not** modify the Gateway.\n\nCreate an HTTPRoute `shop-route` in namespace `shop` that:\n\n- attaches to listener `web` of `main-gw` only\n- matches hostname `shop.exam.local`\n- rule 1: requests with path prefix `/api` **and** header `x-canary: true` go only to Service `shop-v2` port `8080`\n- rule 2: all other requests (path prefix `/`) are split `80%` to `shop-v1` and `20%` to `shop-v2`, both port `8080`\n\nMake sure the route is actually allowed to attach to the `web` listener.",
+      "concepts": [
+        "gateway-api",
+        "httproute"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Route attaches to main-gw/web in gw-infra with hostname shop.exam.local",
+          "verificationScriptFile": "q3_s1_parent.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Canary rule: /api + x-canary=true -> shop-v2:8080",
+          "verificationScriptFile": "q3_s2_canary_rule.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "Default rule: / split 80/20 between shop-v1 and shop-v2 on 8080",
+          "verificationScriptFile": "q3_s3_weighted_rule.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "4",
+          "description": "Namespace shop permitted by the listener's selector, Gateway unchanged",
+          "verificationScriptFile": "q3_s4_ns_allowed.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "namespace": "pay",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `pay`, create a NetworkPolicy `checkout-egress` that applies **only** to Pods with label `app=checkout` and restricts their **egress** so they can only reach:\n\n- Pods `app=db` in namespace `pay` on TCP `5432`\n- Pods `app=ledger-api` in namespace `ledger` on TCP `8443` (not `ledger-api` Pods in any other namespace)\n- DNS on port `53`, UDP and TCP\n\nAll other egress from checkout must be blocked. Ingress to checkout must not be affected by your policy.\n\nThere is an existing policy in `pay` that would still let checkout reach everything. Remove it.",
+      "concepts": [
+        "networkpolicy",
+        "egress"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "checkout-egress selects app=checkout, Egress only; legacy policy removed",
+          "verificationScriptFile": "q4_s1_policy_basics.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Egress to app=db on TCP 5432",
+          "verificationScriptFile": "q4_s2_db_rule.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "Egress to app=ledger-api in namespace ledger only, TCP 8443",
+          "verificationScriptFile": "q4_s3_ledger_rule.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "4",
+          "description": "DNS UDP and TCP 53 allowed",
+          "verificationScriptFile": "q4_s4_dns_rule.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "namespace": "kube-system",
+      "machineHostname": "ckad9999",
+      "question": "1. Save the **current** CoreDNS ConfigMap (namespace `kube-system`) as YAML to `/tmp/exam/q5/coredns-backup.yaml` before changing anything.\n2. Configure CoreDNS so that the name `billing.corp.internal` resolves, from any Pod, to the ClusterIP of Service `billing` in namespace `finance`.\n\nNormal cluster DNS (e.g. `kubernetes.default.svc.cluster.local`) must keep working. You can test with Pod `dns-probe` in namespace `finance`.",
+      "concepts": [
+        "coredns",
+        "dns"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Backup of original coredns ConfigMap saved",
+          "verificationScriptFile": "q5_s1_backup.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "2",
+          "description": "billing.corp.internal resolves to the billing ClusterIP",
+          "verificationScriptFile": "q5_s2_resolves.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "3",
+          "description": "Cluster DNS still works",
+          "verificationScriptFile": "q5_s3_cluster_dns_ok.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "namespace": "sched",
+      "machineHostname": "ckad9999",
+      "question": "1. Create a PriorityClass `critical-batch` with value `900000` that **never preempts** other Pods and is **not** the global default.\n2. In namespace `sched` create a Deployment `cruncher` with `2` replicas, image `nginx:1.27-alpine`, Pod labels `app=cruncher` and `id=burst-7`, which:\n   - uses PriorityClass `critical-batch`\n   - may only run on nodes labelled `tier=compute` (required, operator `In`)\n   - never places two `cruncher` Pods on the same node (required, topology key `kubernetes.io/hostname`)\n\nIf some replicas can't be scheduled under these rules, leave them Pending. Do not relax the rules.",
+      "concepts": [
+        "priorityclass",
+        "node-affinity",
+        "pod-anti-affinity"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "PriorityClass critical-batch: 900000, preemptionPolicy Never, not default",
+          "verificationScriptFile": "q6_s1_priorityclass.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Deployment spec has labels, priorityClass, nodeAffinity and podAntiAffinity",
+          "verificationScriptFile": "q6_s2_spec.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "One Running Pod per tier=compute node, the rest Pending",
+          "verificationScriptFile": "q6_s3_placement.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "namespace": "dnsq",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `dnsq` create a Pod `resolver` with image `busybox:1.36` running `sleep 3600`.\n\nKeep normal cluster DNS for the Pod, but add:\n- search domain `corp.internal`\n- resolver option `ndots` set to `2`\n- resolver option `edns0`\n\nThen save the Pod's `/etc/resolv.conf` to `/tmp/exam/q7/resolv.conf` on `ckad9999`.",
+      "concepts": [
+        "dnsconfig",
+        "pods"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Pod resolver running with dnsConfig search + ndots:2 + edns0, dnsPolicy ClusterFirst",
+          "verificationScriptFile": "q7_s1_spec.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "resolv.conf saved and shows cluster + custom settings",
+          "verificationScriptFile": "q7_s2_file.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "namespace": "ops",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `ops` create a DaemonSet `node-agent` with image `busybox:1.36` running `sleep 86400`.\n\n- Pod template labels: `app=node-agent` and `component=logging`\n- Requests: cpu `10m`, memory `16Mi`\n- It must run one Pod on **every** node of the cluster, including control-plane nodes.",
+      "concepts": [
+        "daemonset",
+        "taints-tolerations"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "node-agent Ready on every node, including control plane",
+          "verificationScriptFile": "q8_s1_running_everywhere.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "Labels and resource requests are exact",
+          "verificationScriptFile": "q8_s2_details.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "namespace": "fixme",
+      "machineHostname": "ckad9999",
+      "question": "Deployment `web` in namespace `fixme` never becomes Ready. Fix it so that all `3` replicas are Ready.\n\nDo **not** change the replica count, the labels, or remove the readiness probe.\n\nThen write `/tmp/exam/q9/result.json` with exactly these keys:\n`{\"deployment\": \"web\", \"readyReplicas\": <number>, \"image\": \"<image now used>\"}`\n(`readyReplicas` must be a JSON number.)",
+      "concepts": [
+        "troubleshooting",
+        "probes"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "web: 3/3 Ready, labels unchanged, correct image, probe kept",
+          "verificationScriptFile": "q9_s1_fixed.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "result.json correct",
+          "verificationScriptFile": "q9_s2_result.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "namespace": "kube-system",
+      "machineHostname": "ckad9999",
+      "question": "On `controlplane` (`ssh controlplane`):\n\n1. Take an etcd snapshot of the running cluster and save it to `/opt/burst/etcd-backup.db`. Use the certificates in `/etc/kubernetes/pki/etcd`.\n2. Write the version of the **etcd server** running in the cluster (only the number, e.g. `3.5.21`) to `/opt/burst/etcd-version.txt`.",
+      "concepts": [
+        "etcd",
+        "backup"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Valid etcd snapshot at /opt/burst/etcd-backup.db, taken during this exam",
+          "verificationScriptFile": "q10_s1_snapshot.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "etcd-version.txt matches the running etcd server",
+          "verificationScriptFile": "q10_s2_version.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "namespace": "kube-system",
+      "machineHostname": "ckad9999",
+      "question": "The cluster runs Kubernetes `1.37`. The apt repository on `controlplane` already points to `1.38`.\n\nUpgrade **only the `controlplane` node** to the latest available `1.38` patch: control plane components, `kubelet` and `kubectl`. Do **not** upgrade `node01`.\n\nWhen done, `controlplane` must be `Ready` and schedulable again (not cordoned).",
+      "concepts": [
+        "kubeadm",
+        "upgrade"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "API server, controller-manager and scheduler run 1.38",
+          "verificationScriptFile": "q11_s1_control_plane.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "kubelet and kubectl on controlplane are 1.38",
+          "verificationScriptFile": "q11_s2_kubelet.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "controlplane Ready and uncordoned, node01 still 1.37",
+          "verificationScriptFile": "q11_s3_state.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    }
+  ]
+}
