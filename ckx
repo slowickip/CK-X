@@ -45,9 +45,17 @@ mp_exec() {
 }
 vm_exists() { multipass info "$1" >/dev/null 2>&1; }
 vm_state() { multipass info "$1" --format csv 2>/dev/null | awk -F, 'NR==2{print $2}'; }
+# Primary IPv4 of a VM. Waits (up to ~3 min) for a VM that is still booting, e.g. right after
+# `multipass start` or a snapshot restore, when exec fails until SSH inside the guest is up.
 vm_ip() {
-  mp_exec "$1" -- ip -4 route get 1.1.1.1 2>/dev/null \
-    | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}'
+  local i out
+  for ((i = 0; i < 60; i++)); do
+    out="$(MP_TIMEOUT=20 mp_exec "$1" -- ip -4 route get 1.1.1.1 2>/dev/null \
+      | awk '{for (j = 1; j <= NF; j++) if ($j == "src") print $(j + 1)}')" || true
+    if [ -n "$out" ]; then echo "$out"; return 0; fi
+    sleep 3
+  done
+  return 1
 }
 cp_kubectl() { mp_exec "$CKX_CP_NAME" -- sudo kubectl --kubeconfig /etc/kubernetes/admin.conf "$@"; }
 
@@ -66,8 +74,8 @@ refresh_hosts() {
   local tmp n ip
   tmp="$(mktemp)"
   for n in $(all_nodes); do
-    ip="$(vm_ip "$n")"
-    [ -n "$ip" ] || die "Could not determine IP of $n"
+    ip="$(vm_ip "$n")" || true
+    [ -n "$ip" ] || die "Could not determine IP of $n (VM not reachable over multipass exec)"
     echo "$ip $n" >>"$tmp"
   done
   if [ -f "$STATE/hosts" ] && ! diff -q "$tmp" "$STATE/hosts" >/dev/null; then

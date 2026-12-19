@@ -33,6 +33,13 @@ RUN KVER="$(curl -fsSL https://dl.k8s.io/release/stable-${KUBECTL_MINOR}.txt)" \
     && curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/${TARGETARCH}/kubectl" \
     && chmod +x /usr/local/bin/kubectl
 
+# jq 1.7+: Ubuntu 22.04 ships jq 1.6, whose `jq -e` exits 0 on empty input, so validation scripts like
+# `kubectl get <missing> -o json | jq -e ...` would pass when the resource does not exist.
+ARG JQ_VERSION=1.7.1
+RUN curl -fsSLo /usr/local/bin/jq "https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/jq-linux-${TARGETARCH}" \
+    && chmod +x /usr/local/bin/jq \
+    && /usr/local/bin/jq --version
+
 # Install Helm
 RUN curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 \
     && chmod 700 get_helm.sh \
