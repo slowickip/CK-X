@@ -1,0 +1,10 @@
+{
+  "lab": "cka-903",
+  "workerNodes": 1,
+  "answers": "assets/exams/cka/903/answers.md",
+  "questions": "assessment.json",
+  "totalMarks": 100,
+  "lowScore": 50,
+  "mediumScore": 66,
+  "highScore": 85
+}

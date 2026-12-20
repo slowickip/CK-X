@@ -1,0 +1,379 @@
+{
+  "questions": [
+    {
+      "id": "1",
+      "namespace": "argocd",
+      "machineHostname": "ckad9999",
+      "question": "Using Helm on `ckad9999`:\n\n1. Add the Argo CD chart repository `https://argoproj.github.io/argo-helm` under the repo name `argo`.\n2. Render (do **not** install) chart `argo-cd` version `7.7.3` with release name `argocd` for namespace `argocd`, **without** any CustomResourceDefinitions, and save the output to `/tmp/exam/q1/argo-helm.yaml`.",
+      "concepts": [
+        "helm"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Helm repo argo added with the right URL",
+          "verificationScriptFile": "q1_s1_repo.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "2",
+          "description": "Template saved: chart 7.7.3, release argocd, namespace argocd",
+          "verificationScriptFile": "q1_s2_template.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "No CRDs in the output",
+          "verificationScriptFile": "q1_s3_no_crds.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "namespace": "blog",
+      "machineHostname": "ckad9999",
+      "question": "Deployment `wordpress` in namespace `blog` writes its log to `/var/log/wordpress.log`.\n\nAdd a sidecar container named `sidecar` with image `busybox:stable` that runs `/bin/sh -c \"tail -f /var/log/wordpress.log\"`. Use a shared `emptyDir` volume mounted at `/var/log` in **both** containers.\n\nThe new Pod must be Ready and `kubectl logs` of `sidecar` must show the log lines.",
+      "concepts": [
+        "sidecar",
+        "volumes"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Sidecar container + shared emptyDir at /var/log in both",
+          "verificationScriptFile": "q2_s1_spec.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "Rollout done, sidecar streams the log",
+          "verificationScriptFile": "q2_s2_logs.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "namespace": "autoscale",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `autoscale` create a HorizontalPodAutoscaler named `apache-server` for Deployment `apache-deployment`:\n\n- target average CPU utilization `50%`\n- min `1`, max `4` replicas\n- scale-down stabilization window `30` seconds",
+      "concepts": [
+        "hpa"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "HPA targets apache-deployment, 1-4, CPU 50%",
+          "verificationScriptFile": "q3_s1_hpa.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "scaleDown stabilization 30s",
+          "verificationScriptFile": "q3_s2_behavior.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "namespace": "priority",
+      "machineHostname": "ckad9999",
+      "question": "Create a PriorityClass `high-priority` for user workloads whose value is exactly **one less** than the highest **user-defined** PriorityClass in the cluster. It must not be the global default.\n\nPatch Deployment `busybox-logger` in namespace `priority` to use it. Do not change any other Deployment.",
+      "concepts": [
+        "priorityclass"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "high-priority = highest user PC - 1, not default",
+          "verificationScriptFile": "q4_s1_pc.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "busybox-logger uses it and its Pod runs with that priority",
+          "verificationScriptFile": "q4_s2_patched.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "3",
+          "description": "other-app and existing PriorityClasses untouched",
+          "verificationScriptFile": "q4_s3_others_untouched.sh",
+          "expectedOutput": "0",
+          "weightage": 1
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "namespace": "web",
+      "machineHostname": "ckad9999",
+      "question": "Ingress `web` in namespace `web` must be migrated to the Gateway API.\n\n1. Create a Gateway `web-gateway` in namespace `web` using GatewayClass `nginx-class`, with one **HTTPS** listener on port `443` for the same hostname as the Ingress, terminating TLS with the same Secret the Ingress uses.\n2. Create an HTTPRoute `web-route` in namespace `web` for that hostname that sends path prefix `/` to the same backend Service and port as the Ingress.\n3. Delete the Ingress `web`.",
+      "concepts": [
+        "gateway-api",
+        "ingress"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Gateway web-gateway: HTTPS 443, hostname, TLS Terminate with web-tls",
+          "verificationScriptFile": "q5_s1_gateway.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "HTTPRoute web-route -> web-service:80 for the hostname",
+          "verificationScriptFile": "q5_s2_route.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "3",
+          "description": "Ingress removed, Service/Secret kept",
+          "verificationScriptFile": "q5_s3_ingress_removed.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "namespace": "relative",
+      "machineHostname": "ckad9999",
+      "question": "Deployment `nodeport-deployment` in namespace `relative` runs nginx.\n\n1. Add a container port named `http`, `containerPort: 80`, protocol `TCP` to its container.\n2. Create a Service `nodeport-service` of type `NodePort` that exposes the Pods on port `80` and node port `30080`.\n\nIt must answer on `http://node01:30080`.",
+      "concepts": [
+        "services",
+        "nodeport"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "containerPort http/80/TCP, rollout done",
+          "verificationScriptFile": "q6_s1_containerport.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "2",
+          "description": "Service nodeport-service NodePort 30080 -> app",
+          "verificationScriptFile": "q6_s2_service.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "3",
+          "description": "Reachable on node01:30080",
+          "verificationScriptFile": "q6_s3_reachable.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "namespace": "backend",
+      "machineHostname": "ckad9999",
+      "question": "Three NetworkPolicy files are in `/tmp/exam/q7/`. Pods in namespace `frontend` with label `app=frontend` need to reach Pods `app=backend` in namespace `backend` on TCP `8080`.\n\nApply **only** the policy that allows this and is the **least permissive**. Do not modify the files.",
+      "concepts": [
+        "networkpolicy"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Least permissive policy applied unchanged",
+          "verificationScriptFile": "q7_s1_correct_applied.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "No other policy applied in backend",
+          "verificationScriptFile": "q7_s2_others_absent.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "namespace": "mariadb",
+      "machineHostname": "ckad9999",
+      "question": "A PersistentVolume `mariadb-pv` exists.\n\n1. In namespace `mariadb` create a PersistentVolumeClaim `mariadb` with access mode `ReadWriteOnce` and request `250Mi` that binds to `mariadb-pv`.\n2. Edit `/tmp/exam/q8/mariadb-deploy.yaml` so the Deployment uses this claim, then apply it. The Deployment must be running.",
+      "concepts": [
+        "pv",
+        "pvc"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "PVC mariadb Bound to mariadb-pv, RWO, 250Mi",
+          "verificationScriptFile": "q8_s1_pvc.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "Deployment file updated and Deployment running with the claim",
+          "verificationScriptFile": "q8_s2_deploy.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "namespace": "storage",
+      "machineHostname": "ckad9999",
+      "question": "1. Create a StorageClass `low-latency` with provisioner `rancher.io/local-path` and volume binding mode `WaitForFirstConsumer`, and make it the **default** StorageClass. Exactly one default must remain.\n2. In namespace `storage` create a PVC `cache-pvc` (`ReadWriteOnce`, `100Mi`) that uses the default class without naming it, and a Pod `cache-pod` (image `busybox:1.36`, `sleep 3600`) that mounts it at `/data`. The PVC must be Bound.",
+      "concepts": [
+        "storageclass",
+        "pvc"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "low-latency created and marked default",
+          "verificationScriptFile": "q9_s1_sc.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Only one default StorageClass",
+          "verificationScriptFile": "q9_s2_only_default.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "3",
+          "description": "cache-pvc Bound via low-latency, cache-pod running with /data",
+          "verificationScriptFile": "q9_s3_pvc.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "namespace": "kube-system",
+      "machineHostname": "ckad9999",
+      "question": "**Start this task by running** `sudo /opt/burst/break-apiserver.sh` on `controlplane`. It breaks the kube-apiserver.\n\nThen find the cause and fix it so the API server is healthy again. Keep any backup files **outside** `/etc/kubernetes/manifests`.",
+      "concepts": [
+        "troubleshooting",
+        "static-pods"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Fault triggered and kube-apiserver fixed",
+          "verificationScriptFile": "q10_s1_fixed.sh",
+          "expectedOutput": "0",
+          "weightage": 6
+        },
+        {
+          "id": "2",
+          "description": "Manifests dir clean, apiserver pod Ready",
+          "verificationScriptFile": "q10_s2_clean.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "namespace": "default",
+      "machineHostname": "ckad9999",
+      "question": "1. Write the list of all **cert-manager** CRDs in the cluster to `/tmp/exam/q11/resources.txt` (default `kubectl` output is fine; only cert-manager CRDs).\n2. Using `kubectl`, save the documentation of the field `spec.subject` of the cert-manager `Certificate` resource to `/tmp/exam/q11/subject.txt`.",
+      "concepts": [
+        "crds",
+        "kubectl-explain"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "resources.txt lists exactly the cert-manager CRDs",
+          "verificationScriptFile": "q11_s1_crds.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "subject.txt is the explain output for spec.subject",
+          "verificationScriptFile": "q11_s2_explain.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "12",
+      "namespace": "cicd",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `cicd`:\n\n1. Create a ServiceAccount `deploy-bot`.\n2. Create a Role `deployer` that allows only `create`, `get`, `list` and `update` on `deployments`, and bind it to `deploy-bot` with a RoleBinding `deployer-binding`.\n3. Also let `deploy-bot` `get` and `list` **nodes**, using a ClusterRole `node-viewer` and a ClusterRoleBinding `deploy-bot-node-viewer`.\n\nGive no other permissions.",
+      "concepts": [
+        "rbac"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "SA, Role and RoleBinding exist and are wired",
+          "verificationScriptFile": "q12_s1_objects.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "2",
+          "description": "Deployment permissions exact, nothing extra",
+          "verificationScriptFile": "q12_s2_permissions.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "3",
+          "description": "Node read access via ClusterRole",
+          "verificationScriptFile": "q12_s3_cluster.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "namespace": "etcd-check",
+      "machineHostname": "ckad9999",
+      "question": "**Do this task LAST.** Restoring etcd rolls the cluster back and will undo work you did on other tasks after the snapshot was taken.\n\nAn etcd snapshot was taken at `/opt/burst/etcd-snapshot.db` on `controlplane`. Restore it into the data directory `/var/lib/etcd-restored` and make the running etcd use that directory. The cluster must be working afterwards.",
+      "concepts": [
+        "etcd",
+        "restore"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Cluster state restored from the snapshot",
+          "verificationScriptFile": "q13_s1_restored.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "etcd runs from /var/lib/etcd-restored",
+          "verificationScriptFile": "q13_s2_datadir.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        }
+      ]
+    }
+  ]
+}

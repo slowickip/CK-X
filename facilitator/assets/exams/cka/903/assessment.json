@@ -1,0 +1,354 @@
+{
+  "questions": [
+    {
+      "id": "1",
+      "namespace": "resources",
+      "machineHostname": "ckad9999",
+      "question": "Deployment `wordpress` in namespace `resources` has 3 replicas, an init container and a main container, with no resource requests.\n\n1. Scale it to `0`.\n2. Look at how much CPU and memory is still **unrequested** on the node the Pods run on. Divide it evenly between the 3 Pods, keeping roughly 10% headroom.\n3. Set the **same** CPU and memory **requests** on the init container and the main container.\n4. Scale back to `3`. All 3 Pods must be Running.",
+      "concepts": [
+        "requests",
+        "scheduling"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Same requests on init and main container",
+          "verificationScriptFile": "q1_s1_requests.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "2",
+          "description": "3 x request uses 60-100% of the free node capacity",
+          "verificationScriptFile": "q1_s2_sizing.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "3",
+          "description": "3/3 Pods Ready",
+          "verificationScriptFile": "q1_s3_running.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "namespace": "echo-sound",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `echo-sound`, Deployment `echo` runs nginx on port 80.\n\n1. Create a Service `echo-service` of type `NodePort` that exposes it on port `8080`.\n2. Create an Ingress `echo` for host `example.org` that routes path `/echo` (type `Prefix`) to `echo-service` port `8080`.",
+      "concepts": [
+        "ingress",
+        "services"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "NodePort echo-service 8080 -> 80, reachable on node01",
+          "verificationScriptFile": "q2_s1_service.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "Ingress echo: example.org /echo Prefix -> echo-service:8080",
+          "verificationScriptFile": "q2_s2_ingress.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "namespace": "nginx-static",
+      "machineHostname": "ckad9999",
+      "question": "Deployment `nginx-static` in namespace `nginx-static` serves HTTPS using ConfigMap `nginx-config`.\n\n1. Change the configuration so that **only TLS 1.3** is accepted. Make sure the running Pod uses the new configuration.\n2. On `node01`, add an `/etc/hosts` entry so that `ckaquestion.k8s.local` resolves to the ClusterIP of Service `nginx-static`.\n\nTest from `node01`: `curl -vk --tls-max 1.2 https://ckaquestion.k8s.local` must fail and `curl -vk --tlsv1.3 https://ckaquestion.k8s.local` must work.",
+      "concepts": [
+        "configmap",
+        "tls"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "ssl_protocols TLSv1.3 only, Pod restarted",
+          "verificationScriptFile": "q3_s1_config.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "/etc/hosts entry on node01",
+          "verificationScriptFile": "q3_s2_hosts.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        },
+        {
+          "id": "3",
+          "description": "TLS 1.3 works, TLS 1.2 refused",
+          "verificationScriptFile": "q3_s3_tls.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "namespace": "infra",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `infra` create a Pod `infra-probe` with image `busybox:1.36` running `sleep 3600`.\n\nIt must run on node `controlplane`. Do **not** remove or change any taints on the node.",
+      "concepts": [
+        "taints",
+        "tolerations"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "infra-probe Running on controlplane",
+          "verificationScriptFile": "q4_s1_pod.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "Node taints untouched",
+          "verificationScriptFile": "q4_s2_taints_kept.sh",
+          "expectedOutput": "0",
+          "weightage": 1
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "namespace": "default",
+      "machineHostname": "ckad9999",
+      "question": "On `node01`, configure these kernel parameters so they apply **now and after a reboot**, using the file `/etc/sysctl.d/99-cka.conf`:\n\n- `net.ipv4.ip_forward = 1`\n- `net.bridge.bridge-nf-call-iptables = 1`\n- `net.ipv6.conf.all.forwarding = 1`\n- `net.netfilter.nf_conntrack_max = 131072`",
+      "concepts": [
+        "sysctl",
+        "node-setup"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Runtime values applied",
+          "verificationScriptFile": "q5_s1_runtime.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "Persisted in /etc/sysctl.d/99-cka.conf",
+          "verificationScriptFile": "q5_s2_persistent.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "namespace": "orders",
+      "machineHostname": "ckad9999",
+      "question": "Pod `client` in namespace `orders` can't reach `http://orders:8080` (Service `orders`, backed by Deployment `orders-api`).\n\nFix the **Service** so the request works. Do not change the Deployment or the Service port.",
+      "concepts": [
+        "services",
+        "troubleshooting"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Service has 2 ready endpoints and answers on 8080",
+          "verificationScriptFile": "q6_s1_endpoints.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "Deployment and Service port unchanged",
+          "verificationScriptFile": "q6_s2_unchanged.sh",
+          "expectedOutput": "0",
+          "weightage": 2
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "namespace": "kube-system",
+      "machineHostname": "ckad9999",
+      "question": "**Start this task by running** `sudo /opt/burst/break-control-plane.sh` on `controlplane`.\n\nAfterwards new Deployments no longer get running Pods. Find **every** broken control-plane component and fix it. Keep backups outside `/etc/kubernetes/manifests`.",
+      "concepts": [
+        "troubleshooting",
+        "control-plane"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Fault triggered, kube-scheduler fixed",
+          "verificationScriptFile": "q7_s1_scheduler.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "kube-controller-manager fixed: new Deployments get Pods",
+          "verificationScriptFile": "q7_s2_controllers.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "namespace": "default",
+      "machineHostname": "ckad9999",
+      "question": "**Start this task by running** `sudo /opt/burst/break-node.sh` on `node01`.\n\nThe node then becomes `NotReady`. Fix it so `node01` is `Ready` again and stays that way after a reboot.",
+      "concepts": [
+        "troubleshooting",
+        "kubelet"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Fault triggered, node01 Ready",
+          "verificationScriptFile": "q8_s1_ready.sh",
+          "expectedOutput": "0",
+          "weightage": 5
+        },
+        {
+          "id": "2",
+          "description": "kubelet enabled and its config fixed",
+          "verificationScriptFile": "q8_s2_persistent.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "namespace": "ops-b",
+      "machineHostname": "ckad9999",
+      "question": "The last rollout of Deployment `api-gw` in namespace `ops-b` is broken.\n\n1. Roll it back to the revision that used image `nginx:1.26-alpine`.\n2. Scale it to `4` replicas.\n3. Write the deployment's **current** revision number (after the rollback) to `/tmp/exam/q9/revision.txt`.",
+      "concepts": [
+        "rollouts"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Image nginx:1.26-alpine, 4/4 Ready",
+          "verificationScriptFile": "q9_s1_rollback.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "revision.txt holds the current revision",
+          "verificationScriptFile": "q9_s2_revision.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "namespace": "monitor",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `monitor`:\n\n1. Write all lines containing `ERROR` from container `app` of Pod `log-gen` to `/tmp/exam/q10/errors.log`.\n2. Write the name of the Pod that currently uses the most CPU in namespace `monitor` to `/tmp/exam/q10/top-pod.txt` (name only).",
+      "concepts": [
+        "logs",
+        "metrics"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "errors.log has only app ERROR lines",
+          "verificationScriptFile": "q10_s1_errors.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        },
+        {
+          "id": "2",
+          "description": "top-pod.txt names the top CPU Pod",
+          "verificationScriptFile": "q10_s2_top.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "namespace": "batch",
+      "machineHostname": "ckad9999",
+      "question": "In namespace `batch` create a Job `report`:\n\n- main container `report`, image `busybox:1.36`, runs `for i in 1 2 3 4 5; do echo \"line $i\" >> /shared/out.txt; sleep 1; done`\n- a **native sidecar** `uploader` (image `busybox:1.36`) that runs `tail -F /shared/out.txt`\n- both mount an `emptyDir` volume named `shared` at `/shared`\n\nThe Job must reach `Complete` (1/1).",
+      "concepts": [
+        "jobs",
+        "sidecar"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Job spec with native sidecar and shared emptyDir",
+          "verificationScriptFile": "q11_s1_spec.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "Job completed, sidecar saw the output",
+          "verificationScriptFile": "q11_s2_complete.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "12",
+      "namespace": "staging",
+      "machineHostname": "ckad9999",
+      "question": "A Kustomize base is in `/tmp/exam/q12/base`. Create an overlay in `/tmp/exam/q12/overlays/staging` (don't change the base) that:\n\n- deploys into namespace `staging`\n- prefixes all names with `stg-`\n- runs `2` replicas of Deployment `cache`\n- adds a memory **limit** of `128Mi` to container `cache` using a patch\n\nApply the overlay.",
+      "concepts": [
+        "kustomize"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "Overlay builds with namespace, prefix, replicas and limit; base unchanged",
+          "verificationScriptFile": "q12_s1_overlay.sh",
+          "expectedOutput": "0",
+          "weightage": 4
+        },
+        {
+          "id": "2",
+          "description": "stg-cache running 2/2 with 128Mi limit, Service stg-cache",
+          "verificationScriptFile": "q12_s2_applied.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    },
+    {
+      "id": "13",
+      "namespace": "default",
+      "machineHostname": "ckad9999",
+      "question": "**Do this task LAST.** Start it by running `sudo /opt/burst/remove-node.sh` on `node01`. It resets `node01` with `kubeadm reset`.\n\nJoin `node01` back into the cluster as a worker. It must be `Ready` with its system Pods running.",
+      "concepts": [
+        "kubeadm",
+        "join"
+      ],
+      "verification": [
+        {
+          "id": "1",
+          "description": "node01 re-joined and Ready",
+          "verificationScriptFile": "q13_s1_joined.sh",
+          "expectedOutput": "0",
+          "weightage": 6
+        },
+        {
+          "id": "2",
+          "description": "kube-proxy and calico-node running on node01",
+          "verificationScriptFile": "q13_s2_workloads.sh",
+          "expectedOutput": "0",
+          "weightage": 3
+        }
+      ]
+    }
+  ]
+}

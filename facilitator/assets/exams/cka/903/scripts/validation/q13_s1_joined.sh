@@ -1,0 +1,3 @@
+#!/bin/bash
+ssh node01 'test -f /opt/burst/q13.broken && sudo test -f /etc/kubernetes/kubelet.conf && sudo test /etc/kubernetes/kubelet.conf -nt /opt/burst/q13.broken' </dev/null || { echo "node01 was not re-joined after the reset"; exit 1; }
+kubectl get node node01 -o json | jq -e 'any(.status.conditions[]; .type=="Ready" and .status=="True")' >/dev/null || { echo "node01 not Ready"; exit 1; }

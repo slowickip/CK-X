@@ -1,6 +1,26 @@
 {
   "labs": [
     {
+      "id": "cka-903",
+      "assetPath": "assets/exams/cka/903",
+      "name": "CKA Sprint B - 75 min",
+      "category": "CKA",
+      "description": "13 tasks in 75 minutes: requests math, Ingress, TLS 1.3, tolerations, sysctl, Service fix, control-plane faults, NotReady node, rollback, logs/top, native sidecar Job, Kustomize patches, kubeadm join.",
+      "warmUpTimeInSeconds": 420,
+      "difficulty": "Hard",
+      "examDurationInMinutes": 75
+    },
+    {
+      "id": "cka-902",
+      "assetPath": "assets/exams/cka/902",
+      "name": "CKA Sprint A - 75 min",
+      "category": "CKA",
+      "description": "13 tasks in 75 minutes: Helm, sidecar, HPA, PriorityClass, Ingress to Gateway, NodePort, NetworkPolicy pick, PV/PVC, StorageClass, apiserver fix, CRDs, RBAC, etcd restore.",
+      "warmUpTimeInSeconds": 420,
+      "difficulty": "Hard",
+      "examDurationInMinutes": 75
+    },
+    {
       "id": "cka-901",
       "assetPath": "assets/exams/cka/901",
       "name": "CKA Burst - 1h High Pressure",
