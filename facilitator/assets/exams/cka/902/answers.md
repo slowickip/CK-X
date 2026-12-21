@@ -31,6 +31,8 @@ kubectl -n blog edit deploy wordpress
 ```
 `kubectl -n blog logs deploy/wordpress -c sidecar`
 
+A native sidecar (the same container under `initContainers` with `restartPolicy: Always`) is accepted too. It starts before `wordpress`, so `tail -f` can fail once on the missing file and restart; `tail -F` avoids that.
+
 ## Q3 — HPA
 ```yaml
 apiVersion: autoscaling/v2
